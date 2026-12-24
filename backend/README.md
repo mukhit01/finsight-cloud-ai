@@ -1,7 +1,8 @@
 # FinSight API
 
 Three Lambda functions behind one API Gateway HTTP API, with one DynamoDB table.
-Nothing is deployed yet. The same code runs on your computer for development.
+It is deployed on AWS; see the [deployment guide](../docs/DEPLOYMENT_GUIDE.md). The
+same code runs on your computer for development.
 
 ```
 src/handlers.ts           Routes. The same code runs locally and in Lambda

@@ -201,8 +201,21 @@ src/         React app: pages, components, translations and shared calculations
 backend/     Lambda functions, local API and their tests
 terraform/   AWS infrastructure
 tests/       Frontend and calculation tests
-docs/        Screenshots
+docs/        Documentation and screenshots
 ```
+
+## Documentation
+
+| Document                                                   | Contents                                              |
+| ---------------------------------------------------------- | ----------------------------------------------------- |
+| [Architecture](docs/ARCHITECTURE.md)                       | AWS services, network and data flow, with diagrams    |
+| [Technical documentation](docs/TECHNICAL_DOCUMENTATION.md) | Code, API, database, Terraform and permissions        |
+| [Security](docs/SECURITY.md)                               | Protections, limitations and risks                    |
+| [Deployment guide](docs/DEPLOYMENT_GUIDE.md)               | Deploying and updating the app                        |
+| [Operations guide](docs/OPERATIONS_GUIDE.md)               | Monitoring, troubleshooting, state backup and removal |
+| [Cost analysis](docs/COST_ANALYSIS.md)                     | Free limits, prices and estimates                     |
+| [Demo script](docs/DEMO_SCRIPT.md)                         | A 10-minute presentation                              |
+| [Exam checklist](docs/EXAM_CHECKLIST.md)                   | What is ready and what is left to check               |
 
 ## Limitations
 
