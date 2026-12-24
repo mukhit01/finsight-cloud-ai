@@ -1,33 +1,76 @@
+import { useLocale } from "../i18n/useLocale";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import Hero from "../components/Dashboard/Hero";
-import Options from "../components/Dashboard/Options";
-import SummaryCard from "../components/Dashboard/SummaryCard";
-import TopBar from "../layouts/TopBar";
-import AddTransaction from "../components/general/AddTransaction";
+import FlowPanel from "../components/dashboard/FlowPanel";
+import Overview from "../components/dashboard/Overview";
+import RecentTransactions from "../components/dashboard/RecentTransactions";
+import TransactionForm from "../components/transactions/TransactionForm";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import Panel from "../components/ui/Panel";
+import { useDemoData } from "../hooks/useDemoData";
+import { useFinance } from "../hooks/useFinance";
+import { monthOf, toDateKey } from "../utils/date";
 
 const Dashboard = () => {
-  // state to define selected option
-  const [selected, setSelected] = useState<"month" | "week">("week");
-
-  // state to mount and unmount the add transaction component
-  const [isAdding, setIsAdding] = useState<boolean>(false);
+  const { t, format } = useLocale();
+  const { transactions } = useFinance();
+  const { load, pending, dialog } = useDemoData();
+  const [adding, setAdding] = useState(false);
+  const today = toDateKey(new Date());
+  const month = monthOf(today);
 
   return (
-    <div className="px-4 transition-all duration-500 ease-in-out ">
-      <TopBar
-        pageTitle="Welcome back, Luke!"
-        message="You're doing great—keep your finances on track."
-      />
-      <Options
-        selected={selected}
-        setSelected={setSelected}
-        setIsAdding={setIsAdding}
-      />
-      <SummaryCard />
-      <Hero selected={selected} />
+    <>
+      <PageHeader
+        title={t("dashboard.title")}
+        description={format.monthTitle(month)}
+      >
+        <Button onClick={() => setAdding(true)}>
+          <Plus size={18} />
+          {t("transactions.add")}
+        </Button>
+      </PageHeader>
 
-      {isAdding && <AddTransaction setIsAdding={setIsAdding} />}
-    </div>
+      <div className="grid gap-4">
+        <Overview transactions={transactions} month={month} />
+        {transactions.length === 0 ? (
+          <Panel>
+            <EmptyState
+              title={t("dashboard.emptyTitle")}
+              action={
+                <>
+                  <Button onClick={() => setAdding(true)}>
+                    {t("transactions.add")}
+                  </Button>
+                  <Button variant="secondary" disabled={pending} onClick={load}>
+                    {pending ? t("demoData.loading") : t("demoData.load")}
+                  </Button>
+                </>
+              }
+            >
+              {t("dashboard.emptyText")}
+            </EmptyState>
+          </Panel>
+        ) : (
+          <div className="grid gap-4 xl:grid-cols-5">
+            <FlowPanel
+              transactions={transactions}
+              today={today}
+              className="xl:col-span-3"
+            />
+            <RecentTransactions
+              transactions={transactions}
+              className="xl:col-span-2"
+            />
+          </div>
+        )}
+      </div>
+
+      {dialog}
+      {adding && <TransactionForm onClose={() => setAdding(false)} />}
+    </>
   );
 };
 

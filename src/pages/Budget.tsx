@@ -1,104 +1,150 @@
-import { useEffect, useState } from "react";
-import TopBar from "../layouts/TopBar";
-import BudgetManagerCon from "../components/budget/BudgetManager/BudgetManagerCon";
-import type { option } from "../types/optionsType";
-import { deleteBudget, getBudget, type budgetType } from "../types/Budget";
-import BudgetSummaryCon from "../components/budget/BudgetSummary/BudgetSummaryCon";
-import AddBudget from "../components/budget/AddBudget";
-import EditBudget from "../components/budget/Edit budget/EditBudget";
-import DeleteRecord from "../components/general/DeleteRecord";
+import { useLocale } from "../i18n/useLocale";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import BudgetForm from "../components/budgets/BudgetForm";
+import BudgetRow from "../components/budgets/BudgetRow";
+import BudgetTotals from "../components/budgets/BudgetTotals";
+import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import EmptyState from "../components/ui/EmptyState";
+import ErrorText from "../components/ui/ErrorText";
+import MonthPicker from "../components/ui/MonthPicker";
+import PageHeader from "../components/ui/PageHeader";
+import Panel from "../components/ui/Panel";
+import Segmented from "../components/ui/Segmented";
 
-// options for status
-const statuses: option[] = [
-  { label: "All", value: "all" },
-  { label: "Safe", value: "safe" },
-  { label: "Warning", value: "warning" },
-  { label: "Over Budget", value: "exceeded" },
-];
+import { useAction } from "../hooks/useAction";
+import { useFinance } from "../hooks/useFinance";
+import type { Budget as BudgetRecord } from "../types/finance";
+import { addMonths, toMonthKey } from "../utils/date";
+import {
+  budgetProgress,
+  budgetTotals,
+  summarizeMonth,
+  type BudgetStatus,
+} from "../utils/finance";
+import { sumMoney } from "../utils/money";
+
+type StatusFilter = "all" | BudgetStatus;
 
 const Budget = () => {
-  // state for the rendering of the add budget
-  const [isAdding, setIsAdding] = useState<boolean>(false);
+  const { t, format, label } = useLocale();
+  const { transactions, budgets, deleteBudget, copyBudgets } = useFinance();
+  const copying = useAction();
+  const [month, setMonth] = useState(() => toMonthKey(new Date()));
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [form, setForm] = useState<{ budget?: BudgetRecord } | null>(null);
+  const [deleting, setDeleting] = useState<BudgetRecord | null>(null);
 
-  // state for the rendering of the add budget
-  const [isEditing, setIsEditing] = useState<boolean>(false);
-  // state that holds budget to edit
-  const [bdgtToEdit, setbdgtToEdit] = useState<budgetType | null>(null);
-
-  // state for rendering the delete modal
-  const [isDeleteing, setIsDeleteing] = useState<boolean>(false);
-  // state that hold the bdgt to delete
-  const [bdgtToDelete, setbdgtToDelete] = useState<budgetType | null>(null);
-
-  // selected date
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-
-  // selected option
-  const [selectedOption, setSelectedOption] = useState<option>(statuses[0]);
-
-  // all budget of this month
-  const [allBudget, setAllBudget] = useState<budgetType[]>([]);
-
-  // fetching budget on date change
-  useEffect(() => {
-    const data = getBudget(selectedDate);
-    setAllBudget(data);
-  }, [selectedDate]);
+  const rows = budgetProgress(budgets, transactions, month);
+  const totals = budgetTotals(rows);
+  const visible = rows.filter(
+    (row) => filter === "all" || row.status === filter,
+  );
+  const lastMonth = addMonths(month, -1);
+  const canCopy = budgets.some((b) => b.month === lastMonth);
 
   return (
-    <div className="px-4 transition-all duration-500 ease-in-out">
-      {/* topbar of the page */}
-      <TopBar pageTitle="Budget" message="Set limits and track your spending" />
+    <>
+      <PageHeader
+        title={t("budget.title")}
+        description={t("budget.description")}
+      >
+        <MonthPicker month={month} onChange={setMonth} />
+        <Button onClick={() => setForm({})}>
+          <Plus size={18} />
+          {t("budget.add")}
+        </Button>
+      </PageHeader>
 
-      {/* hero component container */}
-      <div className="flex flex-wrap gap-1 md:gap-5">
-        {/* budgetManager component compnent */}
-        <BudgetManagerCon
-          selectedDate={selectedDate}
-          setSelectedDate={setSelectedDate}
-          options={statuses}
-          selected={selectedOption}
-          onChange={(val) => {
-            setSelectedOption(val);
-          }}
-          allBudget={allBudget}
-          selectedOption={selectedOption}
-          setIsAdding={setIsAdding}
-          setbdgtToEdit={setbdgtToEdit}
-          setIsEditing={setIsEditing}
-          setIsDeleteing={setIsDeleteing}
-          setbdgtToDelete={setbdgtToDelete}
+      {totals ? (
+        <>
+          <BudgetTotals
+            totals={totals}
+            unbudgeted={sumMoney([
+              summarizeMonth(transactions, month).expenses,
+              -totals.spent,
+            ])}
+          />
+          <Panel
+            title={t("budget.byCategory")}
+            action={
+              <Segmented
+                label={t("budget.status")}
+                options={(["all", "safe", "warning", "exceeded"] as const).map(
+                  (value) => ({ value, label: t(`budget.${value}`) }),
+                )}
+                value={filter}
+                onChange={setFilter}
+              />
+            }
+          >
+            {visible.length > 0 ? (
+              <ul className="-my-4 divide-y">
+                {visible.map((row) => (
+                  <BudgetRow
+                    key={row.id}
+                    budget={row}
+                    onEdit={() => setForm({ budget: row })}
+                    onDelete={() => setDeleting(row)}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title={t("budget.noneWithStatus")}>
+                {t("budget.noneWithStatusText")}
+              </EmptyState>
+            )}
+          </Panel>
+        </>
+      ) : (
+        <Panel>
+          <EmptyState
+            title={t("budget.emptyTitle", { month: format.month(month) })}
+            action={
+              <>
+                <Button onClick={() => setForm({})}>{t("budget.add")}</Button>
+                {canCopy && (
+                  <Button
+                    variant="secondary"
+                    disabled={copying.pending}
+                    onClick={() =>
+                      copying.run(() => copyBudgets(lastMonth, month))
+                    }
+                  >
+                    {t("budget.copyFrom", { month: format.month(lastMonth) })}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            {t("budget.emptyText")}
+          </EmptyState>
+          <ErrorText>{copying.error}</ErrorText>
+        </Panel>
+      )}
+
+      {form && (
+        <BudgetForm
+          budget={form.budget}
+          month={month}
+          onClose={() => setForm(null)}
         />
-
-        {/* budget summary component - container of monthly budget */}
-        <BudgetSummaryCon allBudget={allBudget} selectedDate={selectedDate} />
-
-        {/* conditional rendering for the adding new budget modal */}
-        {isAdding && (
-          <AddBudget setIsAdding={setIsAdding} setAllBudget={setAllBudget} />
-        )}
-
-        {/* conditional rendering for the edditing modal */}
-        {isEditing && (
-          <EditBudget
-            budget={bdgtToEdit!}
-            setIsEditing={setIsEditing}
-            setAllBudget={setAllBudget}
-          />
-        )}
-
-        {/* conditional rendering for the delete Transaction modal */}
-        {isDeleteing && (
-          <DeleteRecord
-            entity="Budget"
-            setIsDeleting={setIsDeleteing}
-            deleteFun={() => {
-              deleteBudget(bdgtToDelete, setAllBudget);
-            }}
-          />
-        )}
-      </div>
-    </div>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={t("budget.deleteTitle", {
+            category: label(deleting.category),
+          })}
+          description={t("budget.deleteText", {
+            month: format.month(deleting.month),
+          })}
+          confirmLabel={t("budget.delete")}
+          onConfirm={() => deleteBudget(deleting.id)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
   );
 };
 

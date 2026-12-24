@@ -1,0 +1,19 @@
+# Copy this file to terraform.tfvars, which Git ignores, and set your own email.
+# Never put the Gemini key or AWS credentials in either file.
+
+alert_email = "you@example.com"
+
+# Everything below is optional and shows the default.
+# project              = "finsight-demo"
+# gemini_key_parameter = "/finsight-demo/gemini-api-key"
+# gemini_model         = "gemini-helium"
+# monthly_budget_usd   = 5
+# log_retention_days   = 7
+# api_throttling       = { rate = 20, burst = 100 }
+# analyze_throttling   = { rate = 0.1, burst = 2 }
+
+# Only after AWS has raised the account's Lambda concurrency quota:
+# reserved_concurrency = { transactions = 10, summary = 5, analyze = 2 }
+
+# Only if a page outside CloudFront must call the API:
+# cors_allowed_origins = ["https://d1234example.cloudfront.net"]

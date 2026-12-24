@@ -1,37 +1,23 @@
 import { Route, Routes } from "react-router-dom";
-import Navbar from "./layouts/Navbar";
-import Dashboard from "./pages/Dashboard";
-import Transactions from "./pages/Transactions";
-import Budget from "./pages/Budget";
-import Goals from "./pages/Goals";
+import AppShell from "./layouts/AppShell";
 import Analytics from "./pages/Analytics";
+import Budget from "./pages/Budget";
+import Dashboard from "./pages/Dashboard";
+import Goals from "./pages/Goals";
+import NotFound from "./pages/NotFound";
+import Transactions from "./pages/Transactions";
 
-const App = () => {
-  return (
-    <div className="flex flex-col md:grid md:auto-cols-[auto_1fr] md:grid-flow-col">
-      <Navbar />
-
-      <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
-        {/* routing here */}
-        <Routes>
-          {/* dashboard route */}
-          <Route path="/" element={<Dashboard />} />
-
-          {/* transaction route */}
-          <Route path="/transactions" element={<Transactions />} />
-
-          {/* budget route */}
-          <Route path="/budget" element={<Budget />} />
-
-          {/* goals route */}
-          <Route path="/goals" element={<Goals />} />
-
-          {/* analytics route */}
-          <Route path="/analytics" element={<Analytics />} />
-        </Routes>
-      </main>
-    </div>
-  );
-};
+const App = () => (
+  <AppShell>
+    <Routes>
+      <Route path="/" element={<Dashboard />} />
+      <Route path="/transactions" element={<Transactions />} />
+      <Route path="/budget" element={<Budget />} />
+      <Route path="/goals" element={<Goals />} />
+      <Route path="/analytics" element={<Analytics />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  </AppShell>
+);
 
 export default App;

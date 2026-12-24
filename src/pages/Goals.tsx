@@ -1,87 +1,136 @@
+import { useLocale } from "../i18n/useLocale";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import Filter from "../components/Goal/Filter";
-import TopBar from "../layouts/TopBar";
-import Hero from "../components/Goal/Hero";
-import AddGoal from "../components/Goal/Add Goal/AddGoal";
-import EditGoal from "../components/Goal/Edit Goal/EditGoal";
-import type { goal } from "../types/goals";
-import DeleteRecord from "../components/general/DeleteRecord";
-import { deleteGoal } from "../utils/goalUtil";
-import { useGoals } from "../hooks/useGoals";
+import ContributionForm from "../components/goals/ContributionForm";
+import GoalCard from "../components/goals/GoalCard";
+import GoalForm from "../components/goals/GoalForm";
+import { GOAL_STATUS } from "../components/goals/status";
+import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import EmptyState from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import Panel from "../components/ui/Panel";
+import Segmented from "../components/ui/Segmented";
+import { useFinance } from "../hooks/useFinance";
+import type { Goal } from "../types/finance";
+import { toDateKey } from "../utils/date";
+import { goalProgress, type GoalStatus } from "../utils/finance";
+import { sumMoney } from "../utils/money";
+
+type StatusFilter = "all" | GoalStatus;
 
 const Goals = () => {
-  // getting the setgoal to update UI after deleting a goal
-  const { setGoals } = useGoals();
+  const { t, format, titleOf } = useLocale();
+  const { goals, transactions, deleteGoal } = useFinance();
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [form, setForm] = useState<{ goal?: Goal } | null>(null);
+  const [contributing, setContributing] = useState<Goal | null>(null);
+  const [deleting, setDeleting] = useState<Goal | null>(null);
+  const today = toDateKey(new Date());
 
-  // state to show addGoal modal
-  const [isAdding, setIsAdding] = useState<boolean>(false);
+  const count = (status: GoalStatus) =>
+    goals.filter((goal) => goalProgress(goal).status === status).length;
+  const statuses = Object.keys(GOAL_STATUS) as GoalStatus[];
+  const filters: { value: StatusFilter; label: string }[] = [
+    {
+      value: "all",
+      label: t("goals.withCount", {
+        label: t("goals.all"),
+        count: goals.length,
+      }),
+    },
+    ...statuses.map((status) => ({
+      value: status,
+      label: t("goals.withCount", {
+        label: t(`goals.${status}`),
+        count: count(status),
+      }),
+    })),
+  ];
+  const visible = goals.filter(
+    (goal) => filter === "all" || goalProgress(goal).status === filter,
+  );
 
-  // state to show edit goal modal
-  const [isEditing, setIsEditing] = useState<boolean>(false);
-  // state to hold goal for editing
-  const [goalToEdit, setGoalToEdit] = useState<goal | null>(null);
-
-  // state for rendering the delete modal
-  const [isDeleteing, setIsDeleteing] = useState<boolean>(false);
-  // state that hold the goal to delete
-  const [goalToDelete, setGoalToDelete] = useState<goal | null>(null);
-
-  // states for filtering
-  const [all, setAll] = useState<boolean>(true); // state for "all" filter
-  const [inProgress, setInProgress] = useState<boolean>(false); // state for "in progress" filter
-  const [completed, setCompleted] = useState<boolean>(false); // state for "completed" filter
-  const [notStarted, setnotStarted] = useState<boolean>(false); // state for "not started" filter
+  const deletionNote = (goal: Goal) => {
+    const returned = sumMoney(
+      transactions
+        .filter((item) => item.goalId === goal.id)
+        .map((item) => item.amount),
+    );
+    return returned > 0
+      ? t("goals.deleteText", { amount: format.money(returned) })
+      : t("common.cannotUndo");
+  };
 
   return (
-    <div className="px-4 transition-all duration-500 ease-in-out">
-      {/* topbar for the goals page */}
-      <TopBar
-        pageTitle="Goals"
-        message="Plan, track, and achieve your financial milestones."
-      />
+    <>
+      <PageHeader title={t("goals.title")} description={t("goals.description")}>
+        <Button onClick={() => setForm({})}>
+          <Plus size={18} />
+          {t("goals.add")}
+        </Button>
+      </PageHeader>
 
-      {/* filter component */}
-      <Filter
-        all={all}
-        setAll={setAll}
-        inProgress={inProgress}
-        setInProgress={setInProgress}
-        completed={completed}
-        setCompleted={setCompleted}
-        notStarted={notStarted}
-        setnotStarted={setnotStarted}
-        setIsAdding={setIsAdding}
-      />
+      {goals.length === 0 ? (
+        <Panel>
+          <EmptyState
+            title={t("goals.emptyTitle")}
+            action={
+              <Button onClick={() => setForm({})}>{t("goals.add")}</Button>
+            }
+          >
+            {t("goals.emptyText")}
+          </EmptyState>
+        </Panel>
+      ) : (
+        <>
+          <Segmented
+            label={t("goals.status")}
+            options={filters}
+            value={filter}
+            onChange={setFilter}
+            className="mb-4"
+          />
+          {visible.length === 0 ? (
+            <Panel>
+              <EmptyState title={t("goals.noneWithStatus")}>
+                {t("goals.noneWithStatusText")}
+              </EmptyState>
+            </Panel>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((goal) => (
+                <GoalCard
+                  key={goal.id}
+                  goal={goal}
+                  today={today}
+                  onContribute={() => setContributing(goal)}
+                  onEdit={() => setForm({ goal })}
+                  onDelete={() => setDeleting(goal)}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
 
-      {/* hero component that cotaines goals card fo all status */}
-      <Hero
-        all={all}
-        inProgress={inProgress}
-        completed={completed}
-        notStarted={notStarted}
-        setIsEditing={setIsEditing}
-        setGoalToEdit={setGoalToEdit}
-        setIsDeleteing={setIsDeleteing}
-        setGoalToDelete={setGoalToDelete}
-      />
-
-      {/* conditional rendering for the add Goal component - based on isAdding */}
-      {isAdding && <AddGoal setIsAdding={setIsAdding} />}
-
-      {/* conditional rendering for the edit Goal component - based on setIsEditing */}
-      {isEditing && <EditGoal setIsEditing={setIsEditing} goal={goalToEdit!} />}
-
-      {/* conditional rendering for the delete Transaction modal */}
-      {isDeleteing && (
-        <DeleteRecord
-          entity="Goal"
-          setIsDeleting={setIsDeleteing}
-          deleteFun={() => {
-            deleteGoal(goalToDelete, setGoals);
-          }}
+      {form && <GoalForm goal={form.goal} onClose={() => setForm(null)} />}
+      {contributing && (
+        <ContributionForm
+          goal={contributing}
+          onClose={() => setContributing(null)}
         />
       )}
-    </div>
+      {deleting && (
+        <ConfirmDialog
+          title={t("goals.deleteTitle", { title: titleOf(deleting) })}
+          description={deletionNote(deleting)}
+          confirmLabel={t("goals.delete")}
+          onConfirm={() => deleteGoal(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
   );
 };
 

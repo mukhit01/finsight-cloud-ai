@@ -1,265 +1,223 @@
-# FinSight 💰
+# FinSight: Cloud-Native AI Personal Finance Assistant
 
-**FinSight** is a modern, feature-rich financial management application designed to help users track, analyze, and optimize their personal finances — all through a clean and intuitive interface.
+FinSight helps a person record income and expenses, keep to budgets, save towards
+goals and understand where the money goes. It runs on serverless AWS services,
+is deployed entirely with Terraform, and uses Google Gemini to explain a month's
+finances in plain language.
 
-Built with a strong focus on usability, performance, and visual clarity, FinSight provides a complete front-end experience for managing transactions, budgets, goals, and financial insights.
+**Live demo: https://d1yxxsgjxlqbt6.cloudfront.net**
 
-## 🚀 Features
+> [!WARNING]
+> This is a demonstration app. It has no sign-in, so every visitor sees, changes
+> and deletes the same test records. It doesn't connect to real bank accounts.
+> Never enter real personal or financial data.
 
-### 📊 Dashboard
+![FinSight overview page](docs/images/Dashboard_Page_Preview.png)
 
-- Overview of **total balance, income, expenses, and savings**
-- Interactive **income vs expense graph**
-- View **recent transactions**
-- Quick filters:
-  - Current Month
-  - Last 7 Days
+## Features
 
-- Add transactions directly from the dashboard
+- **Overview** of the balance, income, expenses and recent transactions.
+- **Transactions:** add, edit, delete, search and filter by month, type, category
+  and payment method.
+- **Budgets:** monthly limits by category, with a warning when a limit is close or
+  exceeded.
+- **Goals:** targets, deadlines and contributions.
+- **Analytics:** spending by category, savings rate and monthly trends.
+- **AI insights:** a summary, key observations and three practical suggestions for
+  the chosen month.
+- **Three languages:** Russian, Kazakh and English, for the interface and the AI.
+- **Demo data** that can be loaded and removed from the account menu.
 
----
+| Transactions                                                    | Budgets                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------- |
+| ![Transactions page](docs/images/Transactions_Page_Preview.png) | ![Budgets page](docs/images/Budget_Page_Preview.png)      |
+| **Goals**                                                       | **Analytics**                                             |
+| ![Goals page](docs/images/Goals_Page_Preview.png)               | ![Analytics page](docs/images/Analytics_Page_Preview.png) |
 
-### 💸 Transactions
+The screenshots show made-up demo data.
 
-- Full transaction management system:
-  - ➕ Add new transactions (with validation)
-  - ✏️ Edit existing transactions
-  - 🗑️ Delete transactions
+## Technologies
 
-- Advanced filtering:
-  - 📅 Month filter
-  - 🔄 Type filter (Income / Expense / Goals)
-  - 🏷️ Category filter (dynamic based on type)
-  - 💳 Payment method filter (Cash / UPI / Card, etc.)
-  - ♻️ Reset all filters
+| Part           | Used                                                                  |
+| -------------- | --------------------------------------------------------------------- |
+| Frontend       | React 19, TypeScript, Vite, Tailwind CSS, Radix UI, Recharts, i18next |
+| Backend        | Node.js Lambda functions in TypeScript, AWS SDK v3, esbuild           |
+| AI             | Google Gemini, through its Interactions API                           |
+| Infrastructure | Terraform, AWS                                                        |
+| Quality        | Vitest, ESLint, Prettier                                              |
 
-- Detailed transaction list with:
-  - Name
-  - Amount
-  - Category
-  - Payment method
-  - Actions menu (Edit/Delete)
+## AWS architecture
 
----
+```mermaid
+flowchart LR
+  user([Browser]) -- HTTPS --> cf[CloudFront]
+  cf -- "/*" --> s3[(Private S3 bucket)]
+  cf -- "/api/*" --> api[API Gateway<br/>HTTP API]
+  subgraph vpc [VPC, private subnets in two zones]
+    tx[Transactions Lambda]
+    sum[Summary Lambda]
+    ep{{DynamoDB<br/>gateway endpoint}}
+  end
+  api --> tx & sum
+  api --> an[Analyze Lambda]
+  tx & sum --> ep --> db[(DynamoDB)]
+  an --> db
+  an --> ssm[SSM Parameter Store]
+  an --> gem[Google Gemini]
+```
 
-### 📉 Budget Management
+- The page and the API share one HTTPS address, so the browser needs no CORS.
+- The Transactions and Summary functions have no route to the internet. They
+  reach DynamoDB through a gateway endpoint, which has no hourly charge.
+- The Analyze function runs outside the VPC, because it calls Gemini. This avoids
+  a NAT gateway.
 
-- Create and manage category-based budgets
+### Cloud services
 
-- Monthly budget tracking with:
-  - Amount spent
-  - Remaining balance
-  - Percentage usage
+| Service                             | Purpose                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| Amazon CloudFront                   | One public HTTPS address for the page and the API                        |
+| Amazon S3                           | Private storage for the page's files, readable only by CloudFront        |
+| Amazon API Gateway                  | HTTP API with five routes and throttling                                 |
+| AWS Lambda                          | Three functions: Transactions, Summary and Analyze                       |
+| Amazon DynamoDB                     | On-demand table with point-in-time recovery                              |
+| Amazon VPC                          | Public and private subnets in two zones, and a DynamoDB gateway endpoint |
+| AWS IAM                             | A separate least-privilege role for each function                        |
+| AWS Systems Manager Parameter Store | The Gemini key as an encrypted SecureString                              |
+| Amazon CloudWatch                   | Logs kept for 7 days, six alarms and a dashboard                         |
+| Amazon SNS                          | Alarm emails                                                             |
+| AWS Budgets                         | Emails about a $5 monthly budget                                         |
 
-- Budget status indicators:
-  - ✅ On Track
-  - ⚠️ Approaching Limit
-  - 🚫 Over Budget
+### API
 
-- Features:
-  - Add, edit, delete budgets
-  - Filter budgets by status
-  - Monthly overview summary
-  - Top expense categories visualization
+| Route                           | Purpose                                   |
+| ------------------------------- | ----------------------------------------- |
+| `GET /api/transactions`         | List transactions                         |
+| `POST /api/transactions`        | Create or replace a transaction           |
+| `DELETE /api/transactions/{id}` | Delete a transaction                      |
+| `GET /api/summary`              | Totals, categories and trends for a month |
+| `POST /api/analyze`             | AI analysis of a month                    |
 
----
+Details are in [backend/README.md](backend/README.md).
 
-### 🎯 Goals Tracking
+## Terraform
 
-- Define and manage financial goals
+Everything on AWS except the Gemini key is described in [`terraform/`](terraform),
+with one file for each area: network, database, IAM, Lambda, API, frontend,
+monitoring and budget. The first deployment created 72 resources in `us-east-1`.
 
-- Goal categories:
-  - Not Started
-  - In Progress
-  - Completed
+- State files, saved plans and `terraform.tfvars` stay out of Git.
+- `.terraform.lock.hcl` is in Git, so everyone gets the same provider versions.
+- The Gemini key is created by hand. Terraform knows only its name, so the key
+  never enters the state.
 
-- Features:
-  - ➕ Add new goals (with validation)
-  - 💰 Contribute to goals
-  - ✏️ Edit goals (title, amount, deadline)
-  - 🗑️ Delete goals
+## Google Gemini
 
-- Smart UI:
-  - Goals grouped by status
-  - Contribution disabled for completed goals
+1. The Analyze function reads the month's transactions and calculates every figure
+   itself. Gemini only describes them.
+2. Gemini receives totals, category names and budget limits. It never receives
+   transaction titles, notes, goal names or IDs.
+3. The reply must match a JSON schema, be in the chosen language and contain three
+   suggestions. Replies that suggest financial products are refused.
+4. Quota errors, timeouts and unusable replies each show their own message, with a
+   button to try again.
 
----
+The model is set with `GEMINI_MODEL` and is `gemini-helium` by default. The key is
+never sent to the browser.
 
-### 📈 Analytics
+## Run locally
 
-- Financial insights with visual data representation:
-  - Summary cards (balance, income, expenses)
-  - Month-over-month comparison
-  - Budget vs spending chart
-  - Key statistics:
-    - Total expenses
-    - Savings
-    - Remaining balance
-
----
-
-### 🌙 UI & Experience
-
-- Beautiful, responsive design
-- **Dark / Light mode toggle**
-- Clean and minimal interface
-- Smooth user experience with modern UI components
-
----
-
-## 🛠️ Tech Stack
-
-**Frontend**
-
-- React
-- TypeScript
-- Vite
-
-![React](https://img.shields.io/badge/React-19-blue)
-![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
-![Vite](https://img.shields.io/badge/Vite-Fast-purple)
-
-**Styling & UI**
-
-- Tailwind CSS
-- shadcn/ui
-
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-Styled-06B6D4)
-
-**Routing**
-
-- React Router DOM
-
-![React Router](https://img.shields.io/badge/React_Router-DOM-CA4245)
-
-**Charts & Visualization**
-
-- Recharts
-
-![Recharts](https://img.shields.io/badge/Recharts-Charts-8884D8)
-
-**State Persistence**
-
-- LocalStorage (no backend)
-
-![Persistence](https://img.shields.io/badge/Persistence-LocalStorage-4A5568)
-
----
-
-## 📸 Screenshots
-
-### 📊 Dashboard
-
-![Dashboard](./docs/images/Dashboard_Page_Preview.png)
-
-### 💸 Transactions
-
-![Transactions](./docs/images/Transactions_Page_Preview.png)
-
-### 💰 Budget Overview
-
-![Budget](./docs/images/Budget_Page_Preview.png)
-
-### 🎯 Goals Management
-
-![Goals](./docs/images/Goals_Page_Preview.png)
-
-### 📊 Analytics Dashboard
-
-![Analytics](./docs/images/Analytics_Page_Preview.png)
-
----
-
-## ⚙️ Installation & Setup
+You need [Node.js](https://nodejs.org) 22.12 or later in the 22 series, 24, or 26
+and later. An AWS account isn't needed.
 
 ```bash
-# Clone the repository
-git clone https://github.com/Yashkamal-dev/finsight-dashboard.git
+git clone https://github.com/slowmore/finsight-cloud-ai.git
+cd finsight-cloud-ai
+npm ci
+```
 
-# Navigate into the project
-cd finsight-dashboard
+Start the API and the page in two terminals:
 
-# Install dependencies
-npm install
+```bash
+npm run dev:api
+```
 
-# Run development server
+```bash
 npm run dev
 ```
 
-> 💡 **Getting Started Tip:** The app will appear empty on first launch — that's expected!
-> Start by adding a few **transactions**, then set up your **budgets** and **goals** to unlock the full experience.
+Open the address that the second command prints, normally http://localhost:5173.
+Transactions are saved in `backend/data/`, which Git ignores.
 
----
+**AI insights are optional.** To turn them on, create a key in
+[Google AI Studio](https://aistudio.google.com/apikey), copy `backend/.env.example`
+to `backend/.env`, set `GEMINI_API_KEY` there and restart `dev:api`.
 
-## 📁 Project Structure
+### Checks
 
-```
-src/
-├── components/   # Reusable UI components
-├── pages/        # Application pages (Dashboard, Transactions, etc.)
-├── hooks/        # Custom React hooks
-├── context/      # Global state management
-├── utils/        # Helper functions
-├── types/        # TypeScript definitions
-├── assets/       # Static assets
-└── layouts/      # Layout components
+```bash
+npm run lint
+npm test
+npm run build
+npm run build:api
 ```
 
-The project follows a modular and scalable architecture, separating concerns into components, pages, hooks, and utilities for better maintainability and readability.
+The tests use a local DynamoDB emulator and simulated Gemini replies, so they need
+no accounts or keys.
 
----
+## Deploy to AWS
 
-## 🔥 Key Highlights
+You need Terraform 1.10 or later and the AWS CLI, signed in to your account. This
+creates resources that may cost money.
 
-- Real-world financial workflow simulation (transactions, budgets, goals)
-- Advanced filtering system across multiple modules
-- Fully responsive and modern UI design
-- Data visualization using charts for better insights
-- Clean and scalable front-end architecture
-- Persistent data using LocalStorage
+1. In Parameter Store in `us-east-1`, create the SecureString
+   `/finsight-demo/gemini-api-key` with your Gemini key.
+2. Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars` and set
+   `alert_email`.
+3. Build the page and the functions:
 
----
+   ```bash
+   npm ci
+   npm run build
+   npm run build:api
+   ```
 
-## 🚀 Deployment
+4. Create a plan, read it, then apply it:
 
-### 🌐 Live Demo
+   ```bash
+   cd terraform
+   terraform init
+   terraform plan -out=finsight.tfplan
+   terraform apply finsight.tfplan
+   ```
 
-🔗 https://finsight-dashboard-orpin.vercel.app
+[terraform/README.md](terraform/README.md) covers the checks after deployment,
+updates, limits and removal.
 
-Experience FinSight live in your browser — no setup required.
+## Project structure
 
-![Vercel](https://img.shields.io/badge/Vercel-Deployed-5C7CFA)
+```
+src/         React app: pages, components, translations and shared calculations
+backend/     Lambda functions, local API and their tests
+terraform/   AWS infrastructure
+tests/       Frontend and calculation tests
+docs/        Screenshots
+```
 
----
+## Limitations
 
-## 📈 Future Improvements
+- There is no sign-in, and all visitors share one set of transactions.
+- Budgets and goals are kept only in the visitor's own browser.
+- API limits are shared too, so one busy visitor can slow the app for others.
+- AI text can contain mistakes and isn't financial advice.
 
-- Backend integration (Node.js / Firebase)
-- User authentication
-- Cloud database (MongoDB / PostgreSQL)
-- Export reports (PDF / CSV)
-- Notifications & reminders
-- Multi-user support
+## Credits and license
 
----
+FinSight started from
+[finsight-dashboard](https://github.com/Yashkamal-dev/finsight-dashboard) by
+Yashkamal, whose commits are kept in this repository's history. This version
+redesigns the interface and adds the three languages, the backend, the AI analysis
+and the AWS infrastructure.
 
-## 🤝 Contributing
-
-Contributions are welcome!
-Feel free to fork the repo and submit a pull request.
-
----
-
-## 📄 License
-
-This project is open source and available under the MIT License.
-
-![License](https://img.shields.io/badge/License-MIT-green)
-
----
-
-## 👨‍💻 Author
-
-**Yashkamal**
-
-Software Developer interested in designing and building efficient systems and modern web applications.
+The original project is under the MIT License. Its copyright notice is kept in
+[LICENSE](LICENSE).

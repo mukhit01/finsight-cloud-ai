@@ -22,3 +22,44 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Records saved by the local API
+backend/data
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Credentials and keys
+.aws/
+credentials
+credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Personal settings of tools
+.claude/settings.local.json
+
+# Temporary files and dumps
+*.tmp
+*.bak
+*.dump
+coverage
+
+# Terraform. The lock file .terraform.lock.hcl belongs in Git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*_override.tf
+override.tf
+.terraformrc
+terraform.rc
+terraform/build/
+crash.log
+crash.*.log

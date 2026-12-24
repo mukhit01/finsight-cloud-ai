@@ -1,169 +1,171 @@
+import { useLocale } from "../i18n/useLocale";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import Filters from "../components/transaction/Filters";
-import Options from "../components/transaction/Options";
-import TopBar from "../layouts/TopBar";
-import type { option } from "../types/optionsType";
-import TransactionList from "../components/transaction/TransactionList";
-import {
-  deleteTransaction,
-  getData,
-  monthStringGen,
-} from "../utils/transactionContextUtils";
-import type { transactionInterface } from "../types/transaction";
-import AddTransaction from "../components/general/AddTransaction";
-import DeleteRecord from "../components/general/DeleteRecord";
-import EditTransaction from "../components/transaction/Edit/EditTransaction";
+import FilterBar from "../components/transactions/FilterBar";
+import TransactionForm from "../components/transactions/TransactionForm";
+import TransactionList from "../components/transactions/TransactionList";
+import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import EmptyState from "../components/ui/EmptyState";
+import MonthPicker from "../components/ui/MonthPicker";
+import PageHeader from "../components/ui/PageHeader";
+import OptionList from "../components/ui/OptionList";
+import Panel from "../components/ui/Panel";
+import Segmented from "../components/ui/Segmented";
+import { useFinance } from "../hooks/useFinance";
+import type { Transaction } from "../types/finance";
+import { toMonthKey } from "../utils/date";
+import { filterTransactions, NO_FILTERS } from "../utils/filterTransactions";
+import { inMonth, sortTransactions, type SortOrder } from "../utils/finance";
 
-// options for the transaction type selection
-const types: option[] = [
-  { label: "All", value: "all" },
-  { label: "Income", value: "Income" },
-  { label: "Expense", value: "Expense" },
-  { label: "Goals", value: "Goal" },
-];
+const PAGE_SIZE = 50;
 
-// options for categories of income
-const incomeCategories: option[] = [
-  { label: "Salary", value: "salary" },
-  { label: "Freelance", value: "freelance" },
-  { label: "Cashback", value: "cashback" },
-  { label: "Refund", value: "refund" },
-];
+type Scope = "month" | "all";
 
-// options for categories of expense
-const expenseCategories: option[] = [
-  { label: "Rent", value: "rent" },
-  { label: "Food", value: "food" },
-  { label: "Health", value: "health" },
-  { label: "Shopping", value: "shopping" },
-  { label: "Entertainment", value: "entertainment" },
-  { label: "Transport", value: "transport" },
-  { label: "Investment", value: "investment" },
-  { label: "Transfer", value: "transfer" },
-];
-
-// options for the payment method
-const method: option[] = [
-  { label: "All", value: "all" },
-  { label: "Cash", value: "cash" },
-  { label: "UPI", value: "upi" },
-  { label: "Card", value: "card" },
-  { label: "Bank", value: "bank" },
-  { label: "Balance", value: "Balance" },
-];
-
-// transaction page
 const Transactions = () => {
-  // state to mount and unmount the add transaction component
-  const [isAdding, setIsAdding] = useState<boolean>(false);
+  const { t, format, label, titleOf } = useLocale();
+  const { transactions, deleteTransaction } = useFinance();
+  const [scope, setScope] = useState<Scope>("month");
+  const [month, setMonth] = useState(() => toMonthKey(new Date()));
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [order, setOrder] = useState<SortOrder>("newest");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [form, setForm] = useState<{ transaction?: Transaction } | null>(null);
+  const [deleting, setDeleting] = useState<Transaction | null>(null);
 
-  // state to display editing modal
-  const [isEditing, setIsEditing] = useState<boolean>(false);
-  // state that holds the actual transaction editing
-  const [txnToEdit, settxnToEdit] = useState<transactionInterface | null>(null);
-
-  // state to display delete modal
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  // state that holds the actual transaction delete
-  const [txnToDelete, settxnToDelete] = useState<transactionInterface | null>(
-    null,
-  );
-
-  // initial categories with options for "All"
-  let categories: option[] = [
-    { label: "All", value: "all" },
-    { label: "Goal Contribution", value: "Goal Contribution" },
-    ...incomeCategories,
-    ...expenseCategories,
-  ];
-
-  // state for the current selected type
-  const [selectedType, setselectedType] = useState<option>(types[0]);
-
-  // state for the current selected categories
-  const [selectedCategories, setselectedCategories] = useState<option>(
-    categories[0],
-  );
-
-  // state for the current selected payment method
-  const [selectedMethod, setSelectedMethod] = useState<option>(method[0]);
-
-  // assigning categories based on the seleceted type
-  if (selectedType["value"] === "Income") {
-    categories = [{ label: "All", value: "all" }, ...incomeCategories];
-  } else if (selectedType["value"] === "Expense") {
-    categories = [{ label: "All", value: "all" }, ...expenseCategories];
-  } else if (selectedType["value"] === "Goal") {
-    categories = [{ label: "All", value: "all" }];
-  }
-
-  // the date to for the transaction list (default as current date)
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-
-  // transaction data for the selected month
-  const selectedDateTransactions: transactionInterface[] = getData(
-    monthStringGen(selectedDate),
+  const inScope = scope === "all" ? transactions : inMonth(transactions, month);
+  const searchText = (item: Transaction) =>
+    [
+      titleOf(item),
+      item.note,
+      label(item.category),
+      label(item.paymentMethod),
+    ].join(" ");
+  const results = sortTransactions(
+    filterTransactions(inScope, filters, searchText),
+    order,
   );
 
   return (
-    <div className="px-4 transition-all duration-500 ease-in-out">
-      {/* topbar of the page */}
-      <TopBar
-        pageTitle="Transactions"
-        message="Track, filter, and manage your financial transactions with ease."
-      />
+    <>
+      <PageHeader
+        title={t("transactions.title")}
+        description={t("transactions.description")}
+      >
+        <Button onClick={() => setForm({})}>
+          <Plus size={18} />
+          {t("transactions.add")}
+        </Button>
+      </PageHeader>
 
-      {/* month and Add transaction option's component */}
-      <Options
-        selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
-        setIsAdding={setIsAdding}
-      />
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Segmented
+          label={t("transactions.timeRange")}
+          options={[
+            { value: "month", label: t("transactions.byMonth") },
+            { value: "all", label: t("transactions.allTime") },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
+        {scope === "month" && <MonthPicker month={month} onChange={setMonth} />}
+      </div>
+      <FilterBar filters={filters} onChange={setFilters} />
 
-      {/* filter menu component */}
-      <Filters
-        types={types}
-        selectedType={selectedType}
-        setselectedType={setselectedType}
-        categories={categories}
-        selectedCategories={selectedCategories}
-        setselectedCategories={setselectedCategories}
-        method={method}
-        selectedMethod={selectedMethod}
-        setSelectedMethod={setSelectedMethod}
-      />
+      <Panel>
+        {results.length > 0 ? (
+          <>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="text-ink-2 text-sm">
+                {t("common.transactionCount", { count: results.length })}
+              </p>
+              <select
+                aria-label={t("transactions.sort")}
+                value={order}
+                onChange={(e) => setOrder(e.target.value as SortOrder)}
+                className="field w-auto"
+              >
+                <OptionList
+                  options={[
+                    { value: "newest", label: t("transactions.sortNewest") },
+                    { value: "oldest", label: t("transactions.sortOldest") },
+                    { value: "largest", label: t("transactions.sortLargest") },
+                    {
+                      value: "smallest",
+                      label: t("transactions.sortSmallest"),
+                    },
+                  ]}
+                />
+              </select>
+            </div>
+            <TransactionList
+              transactions={results.slice(0, limit)}
+              onEdit={(transaction) => setForm({ transaction })}
+              onDelete={setDeleting}
+            />
+            {results.length > limit && (
+              <div className="mt-4 text-center">
+                <Button
+                  variant="secondary"
+                  onClick={() => setLimit(limit + PAGE_SIZE)}
+                >
+                  {t("common.showMore")}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : inScope.length > 0 ? (
+          <EmptyState
+            title={t("transactions.noMatches")}
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => setFilters(NO_FILTERS)}
+              >
+                {t("common.clearFilters")}
+              </Button>
+            }
+          >
+            {t("transactions.noMatchesText")}
+          </EmptyState>
+        ) : (
+          <EmptyState
+            title={
+              scope === "month"
+                ? t("transactions.emptyMonth")
+                : t("transactions.emptyAll")
+            }
+          >
+            {t("transactions.emptyText")}
+          </EmptyState>
+        )}
+      </Panel>
 
-      {/* transaction list / Table */}
-      <TransactionList
-        selectedDateTransactions={selectedDateTransactions}
-        selectedType={selectedType}
-        selectedCategories={selectedCategories}
-        selectedMethod={selectedMethod}
-        setIsDeleting={setIsDeleting}
-        setIsEditing={setIsEditing}
-        settxnToDelete={settxnToDelete}
-        settxnToEdit={settxnToEdit}
-      />
-
-      {/* conditional rendering for the add Transaction modal */}
-      {isAdding && <AddTransaction setIsAdding={setIsAdding} />}
-
-      {/* conditional rendering for the updating Transaction modal */}
-      {isEditing && (
-        <EditTransaction prevTxn={txnToEdit!} setIsEditing={setIsEditing} />
-      )}
-
-      {/* conditional rendering for the delete Transaction modal */}
-      {isDeleting && (
-        <DeleteRecord
-          entity="Transaction"
-          setIsDeleting={setIsDeleting}
-          deleteFun={() => {
-            deleteTransaction(txnToDelete);
-          }}
+      {form && (
+        <TransactionForm
+          transaction={form.transaction}
+          onClose={() => setForm(null)}
         />
       )}
-    </div>
+      {deleting && (
+        <ConfirmDialog
+          title={t("transactions.deleteTitle")}
+          description={t(
+            deleting.type === "Goal"
+              ? "transactions.deleteGoalText"
+              : "transactions.deleteText",
+            {
+              title: titleOf(deleting),
+              amount: format.money(deleting.amount),
+              date: format.day(deleting.date),
+            },
+          )}
+          confirmLabel={t("transactions.delete")}
+          onConfirm={() => deleteTransaction(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
   );
 };
 
