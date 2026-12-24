@@ -57,7 +57,7 @@ aws sts get-caller-identity
 ## 3. Get the code
 
 ```powershell
-git clone https://github.com/slowmore/finsight-cloud-ai.git
+git clone https://github.com/mukhit01/finsight-cloud-ai.git
 cd finsight-cloud-ai
 npm ci
 ```

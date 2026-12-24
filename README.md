@@ -131,7 +131,7 @@ You need [Node.js](https://nodejs.org) 22.12 or later in the 22 series, 24, or 2
 and later. An AWS account isn't needed.
 
 ```bash
-git clone https://github.com/slowmore/finsight-cloud-ai.git
+git clone https://github.com/mukhit01/finsight-cloud-ai.git
 cd finsight-cloud-ai
 npm ci
 ```
